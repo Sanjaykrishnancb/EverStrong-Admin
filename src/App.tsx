@@ -10,6 +10,7 @@ import {
   Plus, 
   Search, 
   Download,
+  Edit2,
   TrendingUp,
   TrendingDown,
   DollarSign,
@@ -175,6 +176,9 @@ export default function App() {
   const [isClassModalOpen, setIsClassModalOpen] = useState(false);
   const [isInventoryModalOpen, setIsInventoryModalOpen] = useState(false);
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
+  const [isEditTransactionModalOpen, setIsEditTransactionModalOpen] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [editTransactionAmount, setEditTransactionAmount] = useState<string>("");
   const [refundAmount, setRefundAmount] = useState<string>("");
   const [isRefund, setIsRefund] = useState(false);
   const [confirmConfig, setConfirmConfig] = useState<{
@@ -486,6 +490,34 @@ export default function App() {
     });
   };
 
+  const handleEditTransaction = async () => {
+    if (!editingTransaction || !editTransactionAmount) return;
+    
+    try {
+      const amount = parseFloat(editTransactionAmount);
+      if (isNaN(amount)) {
+        toast.error("Please enter a valid amount");
+        return;
+      }
+
+      await updateDoc(doc(db, 'transactions', editingTransaction.id), {
+        amount: amount
+      });
+      
+      toast.success("Transaction updated successfully");
+      setIsEditTransactionModalOpen(false);
+      setEditingTransaction(null);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, 'transactions');
+    }
+  };
+
+  const openEditTransaction = (tx: Transaction) => {
+    setEditingTransaction(tx);
+    setEditTransactionAmount(tx.amount.toString());
+    setIsEditTransactionModalOpen(true);
+  };
+
   const confirmAction = (config: {
     title: string;
     description: string;
@@ -633,11 +665,11 @@ export default function App() {
           <div className="flex items-center gap-6 flex-1">
             <Sheet>
               <SheetTrigger 
-                render={
-                  <Button variant="ghost" size="icon" className="lg:hidden rounded-2xl hover:bg-slate-50">
+                render={(props) => (
+                  <Button {...props} variant="ghost" size="icon" className="lg:hidden rounded-2xl hover:bg-slate-50">
                     <Menu className="w-6 h-6 text-slate-600" />
                   </Button>
-                }
+                )}
               />
               <SheetContent side="left" className="p-0 w-72">
                 <SidebarContent activeTab={activeTab} setActiveTab={setActiveTab} />
@@ -1141,9 +1173,23 @@ export default function App() {
                         </TableHeader>
                         <TableBody>
                           {transactions.map((tx) => (
-                            <TableRow key={tx.id} className="border-slate-50 hover:bg-slate-50/50 transition-all duration-300">
+                            <TableRow key={tx.id} className="border-slate-50 hover:bg-slate-50/50 transition-all duration-300 group">
                               <TableCell className="px-10 py-6 text-sm font-bold text-slate-600 tracking-tight">{formatDate(tx.date)}</TableCell>
-                              <TableCell className="font-bold text-slate-900 tracking-tight">{tx.description}</TableCell>
+                              <TableCell className="font-bold text-slate-900 tracking-tight">
+                                <div className="flex items-center gap-3">
+                                  {tx.description}
+                                  {tx.category === 'Refund' && (
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon-sm" 
+                                      className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-900"
+                                      onClick={() => openEditTransaction(tx)}
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                    </Button>
+                                  )}
+                                </div>
+                              </TableCell>
                               <TableCell>
                                 <Badge className={cn(
                                   "font-bold text-[10px] uppercase tracking-widest px-4 py-1.5 rounded-full border-none shadow-sm",
@@ -1598,6 +1644,37 @@ export default function App() {
               className="w-full rounded-2xl h-14 font-bold text-slate-500 hover:bg-slate-50 transition-all"
             >
               Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Edit Transaction Modal */}
+      <Dialog open={isEditTransactionModalOpen} onOpenChange={setIsEditTransactionModalOpen}>
+        <DialogContent className="sm:max-w-[400px] rounded-[2.5rem] p-0 overflow-hidden">
+          <DialogHeader className="p-10 pb-4">
+            <DialogTitle className="text-2xl font-bold font-display tracking-tight">Edit Refund Amount</DialogTitle>
+            <DialogDescription className="font-medium text-slate-500">
+              Update the cash returned amount for this transaction.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="p-10 pt-4 space-y-6">
+            <div className="space-y-3">
+              <Label className="text-sm font-bold text-slate-700 ml-1">Refund Amount (₹)</Label>
+              <Input 
+                type="number"
+                value={editTransactionAmount}
+                onChange={(e) => setEditTransactionAmount(e.target.value)}
+                placeholder="0.00"
+                className="h-14 bg-slate-50/50 border-slate-100 rounded-2xl focus-visible:ring-slate-900 focus-visible:bg-white transition-all font-bold text-lg"
+              />
+            </div>
+          </div>
+          <DialogFooter className="p-10 pt-4">
+            <Button 
+              onClick={handleEditTransaction}
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-2xl h-14 font-bold shadow-xl shadow-slate-200 transition-all active:scale-[0.98]"
+            >
+              Update Amount
             </Button>
           </DialogFooter>
         </DialogContent>
