@@ -1,0 +1,87 @@
+{
+  "entities": {
+    "Member": {
+      "title": "Member",
+      "description": "A gym member",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "membershipType": { "type": "string", "enum": ["Basic", "Premium", "VIP"] },
+        "status": { "type": "string", "enum": ["active", "inactive", "pending", "expired"] },
+        "joinDate": { "type": "string", "format": "date-time" },
+        "expiryDate": { "type": "string", "format": "date-time" },
+        "lastVisit": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "membershipType", "status", "joinDate", "expiryDate"]
+    },
+    "GymClass": {
+      "title": "GymClass",
+      "description": "A scheduled gym class",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "instructor": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "dayOfWeek": { "type": "string" },
+        "capacity": { "type": "number" },
+        "enrolled": { "type": "number" },
+        "category": { "type": "string", "enum": ["Yoga", "HIIT", "Strength", "Cardio", "Pilates"] }
+      },
+      "required": ["name", "instructor", "startTime", "endTime", "dayOfWeek", "capacity", "enrolled", "category"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "An item in the gym inventory",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["Equipment", "Supplements", "Apparel", "Beverages"] },
+        "stock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "price": { "type": "number" },
+        "cost": { "type": "number" }
+      },
+      "required": ["name", "category", "stock", "minStock", "price", "cost"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A financial transaction",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["Revenue", "Expense"] },
+        "category": { "type": "string", "enum": ["Membership", "Personal Training", "Inventory", "Rent", "Utilities", "Salaries"] },
+        "date": { "type": "string", "format": "date-time" },
+        "description": { "type": "string" }
+      },
+      "required": ["amount", "type", "category", "date", "description"]
+    }
+  },
+  "firestore": {
+    "/members/{memberId}": {
+      "schema": "Member",
+      "description": "Collection of gym members"
+    },
+    "/classes/{classId}": {
+      "schema": "GymClass",
+      "description": "Collection of gym classes"
+    },
+    "/inventory/{itemId}": {
+      "schema": "InventoryItem",
+      "description": "Collection of inventory items"
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Collection of financial transactions"
+    }
+  }
+}
