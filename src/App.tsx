@@ -54,6 +54,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { 
   LineChart, 
   Line, 
@@ -112,9 +113,9 @@ interface SidebarContentProps {
 
 const SidebarContent = ({ activeTab, setActiveTab }: SidebarContentProps) => (
   <>
-    <div className="p-8 border-b border-slate-100/80">
+    <div className="p-8 border-b border-slate-100/50">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-200">
+        <div className="w-10 h-10 bg-slate-900 rounded-xl flex items-center justify-center shadow-lg shadow-slate-200">
           <BarChart3 className="text-white w-6 h-6" />
         </div>
         <span className="font-display font-bold text-2xl tracking-tight text-slate-900">EverStrong</span>
@@ -134,13 +135,13 @@ const SidebarContent = ({ activeTab, setActiveTab }: SidebarContentProps) => (
           key={item.id}
           onClick={() => setActiveTab(item.id)}
           className={cn(
-            "w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-sm font-semibold transition-all duration-300",
+            "w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-sm font-semibold transition-all duration-500",
             activeTab === item.id 
-              ? "bg-indigo-600 text-white shadow-xl shadow-indigo-100" 
-              : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+              ? "sidebar-item-active" 
+              : "text-slate-500 hover:bg-slate-100/50 hover:text-slate-900"
           )}
         >
-          <item.icon className={cn("w-5 h-5", activeTab === item.id ? "text-white" : "text-slate-400")} />
+          <item.icon className={cn("w-5 h-5 transition-colors duration-500", activeTab === item.id ? "text-white" : "text-slate-400")} />
           {item.label}
         </button>
       ))}
@@ -173,6 +174,17 @@ export default function App() {
   const [isEditMemberModalOpen, setIsEditMemberModalOpen] = useState(false);
   const [isClassModalOpen, setIsClassModalOpen] = useState(false);
   const [isInventoryModalOpen, setIsInventoryModalOpen] = useState(false);
+  const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
+  const [refundAmount, setRefundAmount] = useState<string>("");
+  const [isRefund, setIsRefund] = useState(false);
+  const [confirmConfig, setConfirmConfig] = useState<{
+    title: string;
+    description: string;
+    onConfirm: (refund?: number) => void;
+    actionLabel?: string;
+    variant?: 'default' | 'destructive';
+    showRefundInput?: boolean;
+  } | null>(null);
 
   // Form States
   const [newMember, setNewMember] = useState<Partial<Member>>({
@@ -405,15 +417,87 @@ export default function App() {
     }
   };
 
-  const handleDeleteMember = async (id: string) => {
-    try {
-      await deleteDoc(doc(db, 'members', id));
-      toast.success("Member deleted successfully");
-      setIsEditMemberModalOpen(false);
-      setEditingMember(null);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, 'members');
-    }
+  const handleDeleteMember = async (id: string, name: string) => {
+    confirmAction({
+      title: "Delete Member?",
+      description: `Permanently delete ${name}? You can also record a refund if returning money.`,
+      actionLabel: "Delete Member",
+      variant: 'destructive',
+      showRefundInput: true,
+      onConfirm: async (refund?: number) => {
+        try {
+          await deleteDoc(doc(db, 'members', id));
+          
+          if (refund && refund > 0) {
+            await addDoc(collection(db, 'transactions'), {
+              memberId: id,
+              memberName: name,
+              amount: refund,
+              type: 'Expense',
+              category: 'Refund',
+              date: new Date().toISOString(),
+              description: `Refund for deleted member: ${name}`
+            });
+            toast.success(`Member deleted and ₹${refund} refund recorded`);
+          } else {
+            toast.success("Member deleted successfully");
+          }
+          
+          setIsEditMemberModalOpen(false);
+          setEditingMember(null);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, 'members');
+        }
+      }
+    });
+  };
+
+  const handleDeleteClass = async (id: string) => {
+    confirmAction({
+      title: "Delete Class?",
+      description: "Are you sure you want to remove this class from the schedule?",
+      actionLabel: "Delete Class",
+      variant: 'destructive',
+      onConfirm: async () => {
+        try {
+          await deleteDoc(doc(db, 'classes', id));
+          toast.success("Class deleted successfully");
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, 'classes');
+        }
+      }
+    });
+  };
+
+  const handleDeleteItem = async (id: string) => {
+    confirmAction({
+      title: "Delete Item?",
+      description: "This will remove the item from your inventory tracking.",
+      actionLabel: "Delete Item",
+      variant: 'destructive',
+      onConfirm: async () => {
+        try {
+          await deleteDoc(doc(db, 'inventory', id));
+          toast.success("Item deleted successfully");
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, 'inventory');
+        }
+      }
+    });
+  };
+
+  const confirmAction = (config: {
+    title: string;
+    description: string;
+    onConfirm: (refund?: number) => void;
+    actionLabel?: string;
+    variant?: 'default' | 'destructive';
+    showRefundInput?: boolean;
+  }) => {
+    setRefundAmount("");
+    setIsRefund(false);
+    setConfirmConfig(config);
+    setIsConfirmDialogOpen(true);
   };
 
   const handleAddClass = async () => {
@@ -466,47 +550,51 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+      <div className="min-h-screen flex items-center justify-center bg-[#FDFCFB]">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-slate-900"></div>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 font-sans">
+      <div className="min-h-screen bg-[#FDFCFB] flex items-center justify-center p-6 font-sans overflow-hidden">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute -top-[10%] -left-[10%] w-[40%] h-[40%] bg-indigo-100/50 rounded-full blur-[120px]"></div>
-          <div className="absolute -bottom-[10%] -right-[10%] w-[40%] h-[40%] bg-blue-100/50 rounded-full blur-[120px]"></div>
+          <div className="absolute -top-[10%] -left-[10%] w-[60%] h-[60%] bg-indigo-100/30 rounded-full blur-[120px] animate-pulse"></div>
+          <div className="absolute -bottom-[10%] -right-[10%] w-[60%] h-[60%] bg-slate-200/30 rounded-full blur-[120px] animate-pulse" style={{ animationDelay: '1s' }}></div>
         </div>
         
-        <Card className="w-full max-w-[480px] border-none shadow-[0_32px_64px_-12px_rgba(0,0,0,0.08)] rounded-[2.5rem] overflow-hidden bg-white/80 backdrop-blur-xl relative z-10 animate-in fade-in slide-up duration-1000">
-          <CardHeader className="pt-12 pb-8 px-12 text-center">
-            <div className="w-20 h-20 bg-indigo-600 rounded-3xl flex items-center justify-center shadow-2xl shadow-indigo-200 mx-auto mb-8 animate-in fade-in slide-up stagger-1">
+        <Card className="w-full max-w-[480px] border-none shadow-[0_32px_64px_-12px_rgba(0,0,0,0.06)] rounded-[3rem] overflow-hidden bg-white/70 backdrop-blur-2xl relative z-10 animate-in fade-in slide-up duration-1000 border border-white/40">
+          <CardHeader className="pt-16 pb-8 px-12 text-center">
+            <div className="w-24 h-24 bg-slate-900 rounded-[2rem] flex items-center justify-center shadow-2xl shadow-slate-200 mx-auto mb-10 animate-in fade-in slide-up stagger-1 rotate-3">
               <BarChart3 className="text-white w-10 h-10" />
             </div>
             <div className="animate-in fade-in slide-up stagger-2">
-              <CardTitle className="text-4xl font-bold font-display text-slate-900 mb-3">EverStrong Admin</CardTitle>
-              <CardDescription className="text-slate-500 font-medium text-lg">The ultimate gym management experience.</CardDescription>
+              <h1 className="text-5xl font-bold font-display text-slate-900 mb-4 tracking-tight">EverStrong</h1>
+              <p className="text-slate-500 font-medium text-lg serif italic">The ultimate gym management experience.</p>
             </div>
           </CardHeader>
-          <CardContent className="px-12 pb-12 animate-in fade-in slide-up stagger-3">
-            <div className="space-y-8">
-              <div className="p-6 bg-slate-50/50 rounded-3xl border border-slate-100 text-center">
+          <CardContent className="px-12 pb-16 animate-in fade-in slide-up stagger-3">
+            <div className="space-y-10">
+              <div className="p-8 bg-slate-50/50 rounded-[2rem] border border-slate-100/50 text-center">
                 <p className="text-sm text-slate-500 font-medium leading-relaxed">
                   Access your dashboard to manage members, schedules, and track your gym's growth in real-time.
                 </p>
               </div>
               <Button 
                 onClick={signInWithGoogle} 
-                className="w-full h-16 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl shadow-xl shadow-indigo-100 flex items-center justify-center gap-4 text-lg font-bold transition-all hover:scale-[1.02] active:scale-[0.98]"
+                className="w-full h-16 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl shadow-2xl shadow-slate-200 flex items-center justify-center gap-4 text-lg font-bold transition-all hover:scale-[1.02] active:scale-[0.98]"
               >
                 <LogIn className="w-6 h-6" />
                 Sign in with Google
               </Button>
-              <p className="text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                Secure enterprise-grade authentication
-              </p>
+              <div className="flex items-center justify-center gap-2">
+                <div className="h-px w-8 bg-slate-200"></div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                  Secure Enterprise Access
+                </p>
+                <div className="h-px w-8 bg-slate-200"></div>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -530,71 +618,73 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F8F9FC] flex">
+    <div className="min-h-screen bg-[#FDFCFB] flex">
       <Toaster position="top-right" />
       
       {/* Sidebar */}
-      <aside className="w-72 bg-white border-r border-slate-200/60 flex flex-col hidden lg:flex">
+      <aside className="w-72 bg-white border-r border-slate-100/50 flex flex-col hidden lg:flex">
         <SidebarContent activeTab={activeTab} setActiveTab={setActiveTab} />
       </aside>
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header */}
-        <header className="h-20 bg-white/80 backdrop-blur-md border-b border-slate-200/60 flex items-center justify-between px-4 sm:px-10 shrink-0 sticky top-0 z-10">
-          <div className="flex items-center gap-4 flex-1">
+        <header className="h-24 bg-white/70 backdrop-blur-xl border-b border-slate-100/50 flex items-center justify-between px-4 sm:px-12 shrink-0 sticky top-0 z-10">
+          <div className="flex items-center gap-6 flex-1">
             <Sheet>
-              <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden rounded-xl">
-                  <Menu className="w-6 h-6 text-slate-600" />
-                </Button>
-              </SheetTrigger>
+              <SheetTrigger 
+                render={
+                  <Button variant="ghost" size="icon" className="lg:hidden rounded-2xl hover:bg-slate-50">
+                    <Menu className="w-6 h-6 text-slate-600" />
+                  </Button>
+                }
+              />
               <SheetContent side="left" className="p-0 w-72">
                 <SidebarContent activeTab={activeTab} setActiveTab={setActiveTab} />
               </SheetContent>
             </Sheet>
             <div className="relative w-full max-w-md hidden sm:block">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <Input 
-                placeholder="Search anything..." 
-                className="pl-11 h-11 bg-slate-50/50 border-slate-200/60 rounded-2xl focus-visible:ring-indigo-500 focus-visible:bg-white transition-all"
+                placeholder="Search analytics, members..." 
+                className="pl-12 h-12 bg-slate-50/50 border-slate-100/50 rounded-2xl focus-visible:ring-slate-900 focus-visible:bg-white transition-all duration-300"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
           </div>
           
-          <div className="flex items-center gap-6">
-            <Button variant="ghost" size="icon" className="relative rounded-2xl hover:bg-slate-50">
+          <div className="flex items-center gap-8">
+            <Button variant="ghost" size="icon" className="relative rounded-2xl hover:bg-slate-50 transition-all duration-300">
               <Bell className="w-5 h-5 text-slate-600" />
-              <span className="absolute top-2.5 right-2.5 w-2 h-2 bg-indigo-500 rounded-full border-2 border-white"></span>
+              <span className="absolute top-3 right-3 w-2 h-2 bg-emerald-500 rounded-full border-2 border-white"></span>
             </Button>
-            <div className="h-8 w-px bg-slate-200/60"></div>
-            <div className="flex items-center gap-4">
+            <div className="h-10 w-px bg-slate-100/80"></div>
+            <div className="flex items-center gap-5">
               <div className="text-right hidden sm:block">
-                <p className="text-sm font-bold text-slate-900">{user.displayName}</p>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{user.email === 'sanjaykrishnan1994@gmail.com' ? 'Super Admin' : 'Staff'}</p>
+                <p className="text-sm font-bold text-slate-900 tracking-tight">{user.displayName}</p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">{user.email === 'sanjaykrishnan1994@gmail.com' ? 'Super Admin' : 'Staff'}</p>
               </div>
-              <Avatar className="h-10 w-10 border-2 border-indigo-50 shadow-sm">
+              <Avatar className="h-12 w-12 border-2 border-white shadow-xl shadow-slate-200 transition-transform duration-500 hover:scale-110">
                 <AvatarImage src={user.photoURL || `https://picsum.photos/seed/${user.uid}/100/100`} />
-                <AvatarFallback className="bg-indigo-100 text-indigo-600 font-bold">{user.displayName?.charAt(0)}</AvatarFallback>
+                <AvatarFallback className="bg-slate-900 text-white font-bold">{user.displayName?.charAt(0)}</AvatarFallback>
               </Avatar>
             </div>
           </div>
         </header>
 
         {/* Scrollable Area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-8">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-12 scroll-smooth">
           {activeTab === 'dashboard' && (
-            <div className="space-y-10 animate-in fade-in slide-up duration-700">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-12 animate-in fade-in slide-up duration-1000">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-8">
                 <div>
-                  <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Gym Overview</h1>
-                  <p className="text-slate-500 font-medium">Welcome back! Here's what's happening today.</p>
+                  <h1 className="text-4xl sm:text-5xl font-bold text-slate-900 mb-3 tracking-tight">Gym Overview</h1>
+                  <p className="text-slate-500 font-medium text-lg serif italic">Welcome back! Here's what's happening today.</p>
                 </div>
-                <div className="flex flex-wrap gap-3 sm:gap-4">
+                <div className="flex flex-wrap gap-4">
                   {user.email === 'sanjaykrishnan1994@gmail.com' && members.length === 0 && (
-                    <Button variant="outline" onClick={seedData} className="rounded-2xl border-slate-200 flex-1 sm:flex-none">
+                    <Button variant="outline" onClick={seedData} className="rounded-2xl border-slate-200 h-12 px-6 font-bold hover:bg-slate-50 transition-all">
                       Seed Data
                     </Button>
                   )}
@@ -604,7 +694,7 @@ export default function App() {
                   </Button>
                   <Button 
                     onClick={() => setIsMemberModalOpen(true)}
-                    className="bg-indigo-600 hover:bg-indigo-700 rounded-2xl shadow-lg shadow-indigo-100 px-6 flex-1 sm:flex-none"
+                    className="bg-slate-900 hover:bg-slate-800 rounded-2xl shadow-2xl shadow-slate-200 px-8 h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]"
                   >
                     <Plus className="w-4 h-4 mr-2" />
                     New Member
@@ -653,39 +743,39 @@ export default function App() {
               </div>
 
               {/* Charts Row */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <Card className="lg:col-span-2 border-none shadow-sm">
-                  <CardHeader>
-                    <CardTitle className="text-lg font-semibold">Revenue vs Expenses</CardTitle>
-                    <CardDescription>Financial performance over the last 30 days</CardDescription>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <Card className="lg:col-span-2 border-none glass-card premium-shadow rounded-[2.5rem] overflow-hidden">
+                  <CardHeader className="p-8 pb-0">
+                    <CardTitle className="text-xl font-bold tracking-tight">Revenue vs Expenses</CardTitle>
+                    <CardDescription className="serif italic">Financial performance over the last 30 days</CardDescription>
                   </CardHeader>
-                  <CardContent className="h-[350px]">
+                  <CardContent className="h-[400px] p-8">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={transactions.length > 0 ? [...transactions].reverse() : []}>
                         <defs>
                           <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#6366f1" stopOpacity={0.1}/>
-                            <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
+                            <stop offset="5%" stopColor="#0f172a" stopOpacity={0.1}/>
+                            <stop offset="95%" stopColor="#0f172a" stopOpacity={0}/>
                           </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                         <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
                         <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v}`} />
                         <Tooltip 
-                          contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                          contentStyle={{ borderRadius: '24px', border: 'none', boxShadow: '0 20px 50px rgba(0,0,0,0.1)', background: 'rgba(255,255,255,0.9)', backdropFilter: 'blur(10px)' }}
                         />
-                        <Area type="monotone" dataKey="amount" stroke="#6366f1" fillOpacity={1} fill="url(#colorRev)" strokeWidth={3} />
+                        <Area type="monotone" dataKey="amount" stroke="#0f172a" fillOpacity={1} fill="url(#colorRev)" strokeWidth={4} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </CardContent>
                 </Card>
 
-                <Card className="border-none shadow-sm">
-                  <CardHeader>
-                    <CardTitle className="text-lg font-semibold">Membership Distribution</CardTitle>
-                    <CardDescription>By plan type</CardDescription>
+                <Card className="border-none glass-card premium-shadow rounded-[2.5rem] overflow-hidden">
+                  <CardHeader className="p-8 pb-0">
+                    <CardTitle className="text-xl font-bold tracking-tight">Membership Distribution</CardTitle>
+                    <CardDescription className="serif italic">By plan type</CardDescription>
                   </CardHeader>
-                  <CardContent className="h-[350px] flex items-center justify-center">
+                  <CardContent className="h-[400px] p-8 flex items-center justify-center">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={[
                         { name: 'Basic', count: members.filter(m => m.membershipType === 'Basic').length },
@@ -695,8 +785,8 @@ export default function App() {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                         <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
                         <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
-                        <Tooltip cursor={{fill: '#f8fafc'}} />
-                        <Bar dataKey="count" fill="#6366f1" radius={[6, 6, 0, 0]} barSize={40} />
+                        <Tooltip cursor={{fill: 'rgba(241, 245, 249, 0.5)'}} />
+                        <Bar dataKey="count" fill="#0f172a" radius={[12, 12, 0, 0]} barSize={40} />
                       </BarChart>
                     </ResponsiveContainer>
                   </CardContent>
@@ -704,63 +794,64 @@ export default function App() {
               </div>
 
               {/* Recent Members Table */}
-              <Card className="border-none shadow-sm">
-                <CardHeader className="flex flex-row items-center justify-between">
+              <Card className="border-none glass-card premium-shadow rounded-[2.5rem] overflow-hidden">
+                <CardHeader className="p-8 flex flex-row items-center justify-between">
                   <div>
-                    <CardTitle className="text-lg font-semibold">Recent Members</CardTitle>
-                    <CardDescription>Newest additions to the gym family</CardDescription>
+                    <CardTitle className="text-xl font-bold tracking-tight">Recent Members</CardTitle>
+                    <CardDescription className="serif italic">Newest additions to the gym family</CardDescription>
                   </div>
-                  <Button variant="ghost" size="sm" className="text-indigo-600" onClick={() => setActiveTab('members')}>
+                  <Button variant="ghost" size="sm" className="text-slate-900 font-bold hover:bg-slate-50 rounded-xl px-4" onClick={() => setActiveTab('members')}>
                     View All
                   </Button>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="p-0">
                   <div className="overflow-x-auto">
                     <Table>
                     <TableHeader>
-                      <TableRow className="hover:bg-transparent border-slate-100">
-                        <TableHead>Member</TableHead>
-                        <TableHead>Plan</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Joined</TableHead>
-                        <TableHead className="text-right">Action</TableHead>
+                      <TableRow className="hover:bg-transparent border-slate-100 bg-slate-50/30">
+                        <TableHead className="px-8 py-4 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Member</TableHead>
+                        <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Plan</TableHead>
+                        <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Status</TableHead>
+                        <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Joined</TableHead>
+                        <TableHead className="text-right px-8 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {members.slice(0, 5).map((member) => (
-                        <TableRow key={member.id} className="border-slate-50 hover:bg-slate-50/50 transition-colors">
-                          <TableCell>
-                            <div className="flex items-center gap-3">
-                              <Avatar className="h-8 w-8">
+                        <TableRow key={member.id} className="border-slate-50 hover:bg-slate-50/50 transition-all duration-300 group">
+                          <TableCell className="px-8 py-5">
+                            <div className="flex items-center gap-4">
+                              <Avatar className="h-10 w-10 border-2 border-white shadow-sm transition-transform group-hover:scale-110">
                                 <AvatarImage src={`https://picsum.photos/seed/${member.id}/100/100`} />
-                                <AvatarFallback>{member.name.charAt(0)}</AvatarFallback>
+                                <AvatarFallback className="bg-slate-100 text-slate-600 font-bold">{member.name.charAt(0)}</AvatarFallback>
                               </Avatar>
                               <div>
-                                <p className="font-medium text-slate-900">{member.name}</p>
-                                <p className="text-xs text-slate-500">{member.email}</p>
+                                <p className="font-bold text-slate-900 tracking-tight">{member.name}</p>
+                                <p className="text-xs text-slate-400">{member.email}</p>
                               </div>
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="font-normal border-slate-200">
+                            <Badge variant="outline" className="font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-slate-200 text-slate-500">
                               {member.membershipType}
                             </Badge>
                           </TableCell>
                           <TableCell>
                             <Badge className={cn(
-                              "font-medium",
-                              member.status === 'active' ? "bg-emerald-50 text-emerald-600 hover:bg-emerald-50" : "bg-slate-100 text-slate-600 hover:bg-slate-100"
+                              "font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-none shadow-sm",
+                              member.status === 'active' ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-600"
                             )}>
                               {member.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-slate-500 text-sm">
+                          <TableCell className="text-slate-500 text-sm font-medium">
                             {formatDate(member.joinDate)}
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right px-8">
                             <Button 
                               variant="ghost" 
                               size="sm"
+                              className="rounded-xl font-bold hover:bg-slate-100"
                               onClick={() => {
                                 setEditingMember(member);
                                 setIsEditMemberModalOpen(true);
@@ -780,20 +871,20 @@ export default function App() {
           )}
 
           {activeTab === 'members' && (
-            <div className="space-y-8 animate-in fade-in slide-up duration-700">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-12 animate-in fade-in slide-up duration-1000">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-8">
                 <div>
-                  <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Member Management</h1>
-                  <p className="text-slate-500 font-medium">Manage your community and membership plans.</p>
+                  <h1 className="text-4xl sm:text-5xl font-bold text-slate-900 mb-3 tracking-tight">Member Management</h1>
+                  <p className="text-slate-500 font-medium text-lg serif italic">Manage your community and membership plans.</p>
                 </div>
-                <div className="flex flex-wrap gap-3 sm:gap-4">
-                  <Button variant="outline" onClick={() => exportToExcel(members, 'Gym_Members')} className="rounded-2xl border-slate-200 flex-1 sm:flex-none">
+                <div className="flex flex-wrap gap-4">
+                  <Button variant="outline" onClick={() => exportToExcel(members, 'Gym_Members')} className="rounded-2xl border-slate-200 h-12 px-6 font-bold hover:bg-slate-50 transition-all">
                     <Download className="w-4 h-4 mr-2" />
                     Export
                   </Button>
                   <Button 
                     onClick={() => setIsMemberModalOpen(true)}
-                    className="bg-indigo-600 hover:bg-indigo-700 rounded-2xl shadow-lg shadow-indigo-100 px-6 flex-1 sm:flex-none"
+                    className="bg-slate-900 hover:bg-slate-800 rounded-2xl shadow-2xl shadow-slate-200 px-8 h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]"
                   >
                     <UserPlus className="w-4 h-4 mr-2" />
                     Add Member
@@ -801,55 +892,55 @@ export default function App() {
                 </div>
               </div>
               
-              <Card className="border-none shadow-sm premium-shadow rounded-[2rem] overflow-hidden">
+              <Card className="border-none glass-card premium-shadow rounded-[2.5rem] overflow-hidden">
                 <CardContent className="p-0">
                   <div className="overflow-x-auto">
                     <Table>
                     <TableHeader>
-                      <TableRow className="bg-slate-50/50 border-slate-100 hover:bg-slate-50/50">
-                        <TableHead className="px-8 py-5 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Name</TableHead>
+                      <TableRow className="bg-slate-50/30 border-slate-100 hover:bg-slate-50/30">
+                        <TableHead className="px-10 py-6 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Name</TableHead>
                         <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Membership</TableHead>
                         <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Status</TableHead>
                         <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Expiry Date</TableHead>
                         <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Last Visit</TableHead>
-                        <TableHead className="text-right px-8 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Actions</TableHead>
+                        <TableHead className="text-right px-10 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {filteredMembers.map((member) => (
-                        <TableRow key={member.id} className="border-slate-50 hover:bg-slate-50/80 transition-colors group">
-                          <TableCell className="px-8 py-5">
-                            <div className="flex items-center gap-3">
-                              <Avatar className="h-10 w-10 border-2 border-white shadow-sm">
+                        <TableRow key={member.id} className="border-slate-50 hover:bg-slate-50/50 transition-all duration-300 group">
+                          <TableCell className="px-10 py-6">
+                            <div className="flex items-center gap-4">
+                              <Avatar className="h-12 w-12 border-2 border-white shadow-sm transition-transform group-hover:scale-110">
                                 <AvatarImage src={`https://picsum.photos/seed/${member.id}/100/100`} />
-                                <AvatarFallback className="bg-indigo-50 text-indigo-600 font-bold">{member.name.charAt(0)}</AvatarFallback>
+                                <AvatarFallback className="bg-slate-100 text-slate-600 font-bold">{member.name.charAt(0)}</AvatarFallback>
                               </Avatar>
                               <div>
-                                <p className="font-bold text-slate-900">{member.name}</p>
+                                <p className="font-bold text-slate-900 tracking-tight">{member.name}</p>
                                 <p className="text-xs text-slate-400">{member.email}</p>
                               </div>
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-slate-200 text-slate-500">
+                            <Badge variant="outline" className="font-bold text-[10px] uppercase tracking-wider px-4 py-1.5 rounded-full border-slate-200 text-slate-500">
                               {member.membershipType}
                             </Badge>
                           </TableCell>
                           <TableCell>
                             <Badge className={cn(
-                              "font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-none",
-                              member.status === 'active' ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"
+                              "font-bold text-[10px] uppercase tracking-wider px-4 py-1.5 rounded-full border-none shadow-sm",
+                              member.status === 'active' ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-600"
                             )}>
                               {member.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-sm font-medium text-slate-600">{formatDate(member.expiryDate)}</TableCell>
+                          <TableCell className="text-sm font-bold text-slate-600">{formatDate(member.expiryDate)}</TableCell>
                           <TableCell className="text-sm font-medium text-slate-400">{member.lastVisit ? formatDate(member.lastVisit) : 'Never'}</TableCell>
-                          <TableCell className="text-right px-8">
+                          <TableCell className="text-right px-10">
                             <Button 
                               variant="ghost" 
                               size="sm" 
-                              className="rounded-xl hover:bg-indigo-50 hover:text-indigo-600 font-bold text-xs"
+                              className="rounded-xl hover:bg-slate-100 font-bold text-xs px-4"
                               onClick={() => {
                                 setEditingMember(member);
                                 setIsEditMemberModalOpen(true);
@@ -869,66 +960,76 @@ export default function App() {
           )}
 
           {activeTab === 'schedule' && (
-            <div className="space-y-8 animate-in fade-in slide-up duration-700">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-12 animate-in fade-in slide-up duration-1000">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-8">
                 <div>
-                  <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Class Schedule</h1>
-                  <p className="text-slate-500 font-medium">Weekly fitness classes and instructor assignments.</p>
+                  <h1 className="text-4xl sm:text-5xl font-bold text-slate-900 mb-3 tracking-tight">Class Schedule</h1>
+                  <p className="text-slate-500 font-medium text-lg serif italic">Weekly fitness classes and instructor assignments.</p>
                 </div>
                 <Button 
                   onClick={() => setIsClassModalOpen(true)}
-                  className="bg-indigo-600 hover:bg-indigo-700 rounded-2xl shadow-lg shadow-indigo-100 px-6 w-full sm:w-auto"
+                  className="bg-slate-900 hover:bg-slate-800 rounded-2xl shadow-2xl shadow-slate-200 px-8 h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]"
                 >
                   <Plus className="w-4 h-4 mr-2" />
                   Add Class
                 </Button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
                 {classes.map((cls, idx) => (
                   <Card key={cls.id} className={cn(
-                    "border-none shadow-sm premium-shadow hover:shadow-xl hover:-translate-y-1 transition-all duration-500 rounded-[2rem] overflow-hidden animate-in fade-in slide-up",
+                    "border-none glass-card premium-shadow hover:shadow-2xl hover:-translate-y-2 transition-all duration-700 rounded-[2.5rem] overflow-hidden animate-in fade-in slide-up",
                     `stagger-${(idx % 4) + 1}`
                   )}>
-                    <CardHeader className="pb-4">
-                      <div className="flex justify-between items-start mb-4">
+                    <CardHeader className="p-8 pb-4">
+                      <div className="flex justify-between items-start mb-6">
                         <Badge className={cn(
-                          "font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-none",
+                          "font-bold text-[10px] uppercase tracking-widest px-4 py-1.5 rounded-full border-none shadow-sm",
                           cls.category === 'Yoga' ? "bg-purple-50 text-purple-600" :
                           cls.category === 'HIIT' ? "bg-rose-50 text-rose-600" :
                           "bg-blue-50 text-blue-600"
                         )}>
                           {cls.category}
                         </Badge>
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{cls.dayOfWeek}</span>
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">{cls.dayOfWeek}</span>
                       </div>
-                      <CardTitle className="text-2xl font-bold font-display text-slate-900">{cls.name}</CardTitle>
-                      <CardDescription className="font-medium text-slate-500">with {cls.instructor}</CardDescription>
+                      <CardTitle className="text-3xl font-bold font-display text-slate-900 tracking-tight">{cls.name}</CardTitle>
+                      <CardDescription className="font-medium text-slate-500 serif italic">with {cls.instructor}</CardDescription>
                     </CardHeader>
-                    <CardContent>
-                      <div className="space-y-6">
-                        <div className="flex items-center gap-3 text-sm font-bold text-slate-600">
-                          <div className="p-2 bg-slate-50 rounded-xl">
-                            <Calendar className="w-4 h-4 text-slate-400" />
+                    <CardContent className="p-8 pt-4">
+                      <div className="space-y-8">
+                        <div className="flex items-center gap-4 text-sm font-bold text-slate-700">
+                          <div className="p-3 bg-slate-50 rounded-2xl">
+                            <Calendar className="w-5 h-5 text-slate-400" />
                           </div>
-                          <span>{cls.startTime} - {cls.endTime}</span>
+                          <span className="tracking-tight">{cls.startTime} - {cls.endTime}</span>
                         </div>
-                        <div className="space-y-3">
-                          <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                        <div className="space-y-4">
+                          <div className="flex justify-between text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
                             <span>Attendance</span>
                             <span className="text-slate-900">{cls.enrolled} / {cls.capacity}</span>
                           </div>
-                          <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
                             <div 
                               className={cn(
                                 "h-full rounded-full transition-all duration-1000",
-                                (cls.enrolled / cls.capacity) > 0.8 ? "bg-rose-500" : "bg-indigo-500"
+                                (cls.enrolled / cls.capacity) > 0.8 ? "bg-rose-500" : "bg-slate-900"
                               )}
                               style={{ width: `${(cls.enrolled / cls.capacity) * 100}%` }}
                             ></div>
                           </div>
                         </div>
-                        <Button variant="outline" className="w-full rounded-xl border-slate-200 font-bold text-xs h-11 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-100 transition-all">Manage Attendance</Button>
+                        <div className="flex gap-4">
+                          <Button variant="outline" className="flex-1 rounded-2xl border-slate-200 font-bold text-xs h-12 hover:bg-slate-50 transition-all" size="sm">Manage Attendance</Button>
+                          <Button 
+                            variant="outline" 
+                            className="rounded-2xl border-red-100 text-red-500 hover:bg-red-50 hover:border-red-200 font-bold text-xs h-12 w-12 flex items-center justify-center transition-all" 
+                            size="icon"
+                            onClick={() => handleDeleteClass(cls.id)}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
@@ -938,60 +1039,67 @@ export default function App() {
           )}
 
           {activeTab === 'inventory' && (
-            <div className="space-y-8 animate-in fade-in slide-up duration-700">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-12 animate-in fade-in slide-up duration-1000">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-8">
                 <div>
-                  <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Inventory & Stock</h1>
-                  <p className="text-slate-500 font-medium">Track equipment, supplements, and gym supplies.</p>
+                  <h1 className="text-4xl sm:text-5xl font-bold text-slate-900 mb-3 tracking-tight">Inventory & Stock</h1>
+                  <p className="text-slate-500 font-medium text-lg serif italic">Track equipment, supplements, and gym supplies.</p>
                 </div>
                 <Button 
                   onClick={() => setIsInventoryModalOpen(true)}
-                  className="bg-indigo-600 hover:bg-indigo-700 rounded-2xl shadow-lg shadow-indigo-100 px-6 w-full sm:w-auto"
+                  className="bg-slate-900 hover:bg-slate-800 rounded-2xl shadow-2xl shadow-slate-200 px-8 h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]"
                 >
                   <Plus className="w-4 h-4 mr-2" />
                   Add Item
                 </Button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
                 {inventory.map((item, idx) => (
                   <Card key={item.id} className={cn(
-                    "border-none shadow-sm premium-shadow hover:shadow-xl hover:-translate-y-1 transition-all duration-500 rounded-[2rem] overflow-hidden animate-in fade-in slide-up",
+                    "border-none glass-card premium-shadow hover:shadow-2xl hover:-translate-y-2 transition-all duration-700 rounded-[2.5rem] overflow-hidden animate-in fade-in slide-up",
                     `stagger-${(idx % 4) + 1}`
                   )}>
                     <div className={cn(
                       "h-3",
-                      item.stock <= item.minStock ? "bg-rose-500" : "bg-indigo-500"
+                      item.stock <= item.minStock ? "bg-rose-500" : "bg-slate-900"
                     )}></div>
-                    <CardHeader className="pb-4">
-                      <div className="flex justify-between items-start mb-2">
+                    <CardHeader className="p-8 pb-4">
+                      <div className="flex justify-between items-start mb-4">
                         <div>
-                          <CardTitle className="text-2xl font-bold font-display text-slate-900">{item.name}</CardTitle>
-                          <CardDescription className="font-bold text-[10px] uppercase tracking-widest text-slate-400">{item.category}</CardDescription>
+                          <CardTitle className="text-3xl font-bold font-display text-slate-900 tracking-tight">{item.name}</CardTitle>
+                          <CardDescription className="font-bold text-[10px] uppercase tracking-[0.2em] text-slate-400 mt-1">{item.category}</CardDescription>
                         </div>
                         <Badge className={cn(
-                          "font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-none",
-                          item.stock <= item.minStock ? "bg-rose-50 text-rose-600" : "bg-indigo-50 text-indigo-600"
+                          "font-bold text-[10px] uppercase tracking-widest px-4 py-1.5 rounded-full border-none shadow-sm",
+                          item.stock <= item.minStock ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-600"
                         )}>
                           {item.stock} Units
                         </Badge>
                       </div>
                     </CardHeader>
-                    <CardContent>
-                      <div className="space-y-5">
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="p-4 bg-slate-50 rounded-2xl">
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Price</p>
-                            <p className="text-lg font-bold text-slate-900">{formatCurrency(item.price)}</p>
+                    <CardContent className="p-8 pt-4">
+                      <div className="space-y-8">
+                        <div className="grid grid-cols-2 gap-6">
+                          <div className="p-5 bg-slate-50/50 rounded-[1.5rem] border border-slate-100/50">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 mb-2">Price</p>
+                            <p className="text-xl font-bold text-slate-900 tracking-tight">{formatCurrency(item.price)}</p>
                           </div>
-                          <div className="p-4 bg-slate-50 rounded-2xl">
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Cost</p>
-                            <p className="text-lg font-bold text-slate-900">{formatCurrency(item.cost)}</p>
+                          <div className="p-5 bg-slate-50/50 rounded-[1.5rem] border border-slate-100/50">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 mb-2">Cost</p>
+                            <p className="text-xl font-bold text-slate-900 tracking-tight">{formatCurrency(item.cost)}</p>
                           </div>
                         </div>
-                        <div className="flex gap-3">
-                          <Button variant="outline" className="flex-1 rounded-xl border-slate-200 font-bold text-xs h-11 hover:bg-indigo-50 hover:text-indigo-600 transition-all" size="sm">Restock</Button>
-                          <Button variant="outline" className="flex-1 rounded-xl border-slate-200 font-bold text-xs h-11 hover:bg-indigo-50 hover:text-indigo-600 transition-all" size="sm">Edit</Button>
+                        <div className="flex gap-4">
+                          <Button variant="outline" className="flex-1 rounded-2xl border-slate-200 font-bold text-xs h-12 hover:bg-slate-50 transition-all" size="sm">Restock</Button>
+                          <Button 
+                            variant="outline" 
+                            className="rounded-2xl border-red-100 text-red-500 hover:bg-red-50 hover:border-red-200 font-bold text-xs h-12 w-12 flex items-center justify-center transition-all" 
+                            size="icon"
+                            onClick={() => handleDeleteItem(item.id)}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
                         </div>
                       </div>
                     </CardContent>
@@ -1002,50 +1110,50 @@ export default function App() {
           )}
 
           {activeTab === 'finance' && (
-            <div className="space-y-8 animate-in fade-in slide-up duration-700">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-12 animate-in fade-in slide-up duration-1000">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-8">
                 <div>
-                  <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Financial Reports</h1>
-                  <p className="text-slate-500 font-medium">Track revenue, expenses, and net profitability.</p>
+                  <h1 className="text-4xl sm:text-5xl font-bold text-slate-900 mb-3 tracking-tight">Financial Reports</h1>
+                  <p className="text-slate-500 font-medium text-lg serif italic">Track revenue, expenses, and net profitability.</p>
                 </div>
-                <Button variant="outline" onClick={() => exportToExcel(transactions, 'Financial_Report')} className="rounded-2xl border-slate-200 w-full sm:w-auto">
+                <Button variant="outline" onClick={() => exportToExcel(transactions, 'Financial_Report')} className="rounded-2xl border-slate-200 h-12 px-6 font-bold hover:bg-slate-50 transition-all">
                   <Download className="w-4 h-4 mr-2" />
                   Export Statement
                 </Button>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <Card className="border-none shadow-sm premium-shadow rounded-[2rem] overflow-hidden lg:col-span-2">
-                  <CardHeader className="p-8 pb-0">
-                    <CardTitle className="text-2xl font-bold font-display text-slate-900">Transaction History</CardTitle>
-                    <CardDescription className="font-medium text-slate-500">Recent financial activities and payments.</CardDescription>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+                <Card className="border-none glass-card premium-shadow rounded-[2.5rem] overflow-hidden lg:col-span-2">
+                  <CardHeader className="p-10 pb-0">
+                    <CardTitle className="text-3xl font-bold font-display text-slate-900 tracking-tight">Transaction History</CardTitle>
+                    <CardDescription className="font-medium text-slate-500 serif italic">Recent financial activities and payments.</CardDescription>
                   </CardHeader>
-                  <CardContent className="p-0 mt-6">
+                  <CardContent className="p-0 mt-10">
                     <div className="overflow-x-auto">
                       <Table>
                         <TableHeader>
-                          <TableRow className="bg-slate-50/50 border-slate-100 hover:bg-slate-50/50">
-                            <TableHead className="px-8 py-5 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Date</TableHead>
+                          <TableRow className="bg-slate-50/30 border-slate-100 hover:bg-slate-50/30">
+                            <TableHead className="px-10 py-6 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Date</TableHead>
                             <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Description</TableHead>
                             <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Type</TableHead>
-                            <TableHead className="text-right px-8 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Amount</TableHead>
+                            <TableHead className="text-right px-10 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Amount</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {transactions.map((tx) => (
-                            <TableRow key={tx.id} className="border-slate-50 hover:bg-slate-50/80 transition-colors">
-                              <TableCell className="px-8 py-5 text-sm font-medium text-slate-600">{formatDate(tx.date)}</TableCell>
-                              <TableCell className="font-bold text-slate-900">{tx.description}</TableCell>
+                            <TableRow key={tx.id} className="border-slate-50 hover:bg-slate-50/50 transition-all duration-300">
+                              <TableCell className="px-10 py-6 text-sm font-bold text-slate-600 tracking-tight">{formatDate(tx.date)}</TableCell>
+                              <TableCell className="font-bold text-slate-900 tracking-tight">{tx.description}</TableCell>
                               <TableCell>
                                 <Badge className={cn(
-                                  "font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-none",
+                                  "font-bold text-[10px] uppercase tracking-widest px-4 py-1.5 rounded-full border-none shadow-sm",
                                   tx.type === 'Revenue' ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"
                                 )}>
                                   {tx.type}
                                 </Badge>
                               </TableCell>
                               <TableCell className={cn(
-                                "text-right px-8 font-bold",
+                                "text-right px-10 font-bold text-lg tracking-tight",
                                 tx.type === 'Revenue' ? "text-emerald-600" : "text-rose-600"
                               )}>
                                 {tx.type === 'Revenue' ? '+' : '-'}{formatCurrency(tx.amount)}
@@ -1058,31 +1166,32 @@ export default function App() {
                   </CardContent>
                 </Card>
 
-                <div className="space-y-8">
-                  <Card className="border-none shadow-sm premium-shadow rounded-[2rem] overflow-hidden bg-indigo-600 text-white">
-                    <CardContent className="p-8">
-                      <div className="p-3 bg-white/10 rounded-2xl w-fit mb-6">
-                        <TrendingUp className="w-6 h-6 text-white" />
+                <div className="space-y-10">
+                  <Card className="border-none shadow-2xl shadow-slate-200 rounded-[3rem] overflow-hidden bg-slate-900 text-white relative group">
+                    <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700"></div>
+                    <CardContent className="p-10 relative z-10">
+                      <div className="p-4 bg-white/10 rounded-2xl w-fit mb-8 shadow-xl">
+                        <TrendingUp className="w-8 h-8 text-white" />
                       </div>
-                      <p className="text-indigo-100 text-[10px] font-bold uppercase tracking-widest mb-2">Total Revenue</p>
-                      <h3 className="text-4xl font-bold font-display">{formatCurrency(totalRevenue)}</h3>
-                      <div className="mt-8 pt-8 border-t border-white/10 flex justify-between items-center">
-                        <span className="text-indigo-200 text-xs font-medium">vs Last Month</span>
-                        <Badge className="bg-white/10 text-white border-none font-bold text-[10px]">+12.5%</Badge>
+                      <p className="text-slate-400 text-[10px] font-bold uppercase tracking-[0.2em] mb-3">Total Revenue</p>
+                      <h3 className="text-5xl font-bold font-display tracking-tight">{formatCurrency(totalRevenue)}</h3>
+                      <div className="mt-10 pt-10 border-t border-white/10 flex justify-between items-center">
+                        <span className="text-slate-400 text-xs font-medium">vs Last Month</span>
+                        <Badge className="bg-white/10 text-white border-none font-bold text-[10px] px-3 py-1">+12.5%</Badge>
                       </div>
                     </CardContent>
                   </Card>
 
-                  <Card className="border-none shadow-sm premium-shadow rounded-[2rem] overflow-hidden">
-                    <CardContent className="p-8">
-                      <div className="p-3 bg-rose-50 rounded-2xl w-fit mb-6">
-                        <TrendingDown className="w-6 h-6 text-rose-600" />
+                  <Card className="border-none glass-card premium-shadow rounded-[3rem] overflow-hidden group">
+                    <CardContent className="p-10">
+                      <div className="p-4 bg-rose-50 rounded-2xl w-fit mb-8 shadow-sm transition-transform group-hover:scale-110">
+                        <TrendingDown className="w-8 h-8 text-rose-600" />
                       </div>
-                      <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest mb-2">Total Expenses</p>
-                      <h3 className="text-4xl font-bold font-display text-slate-900">{formatCurrency(totalExpenses)}</h3>
-                      <div className="mt-8 pt-8 border-t border-slate-100 flex justify-between items-center">
+                      <p className="text-slate-400 text-[10px] font-bold uppercase tracking-[0.2em] mb-3">Total Expenses</p>
+                      <h3 className="text-5xl font-bold font-display text-slate-900 tracking-tight">{formatCurrency(totalExpenses)}</h3>
+                      <div className="mt-10 pt-10 border-t border-slate-100 flex justify-between items-center">
                         <span className="text-slate-400 text-xs font-medium">vs Last Month</span>
-                        <Badge className="bg-rose-50 text-rose-600 border-none font-bold text-[10px]">+2.1%</Badge>
+                        <Badge className="bg-rose-50 text-rose-600 border-none font-bold text-[10px] px-3 py-1">+2.1%</Badge>
                       </div>
                     </CardContent>
                   </Card>
@@ -1097,7 +1206,7 @@ export default function App() {
       <Dialog open={isMemberModalOpen} onOpenChange={setIsMemberModalOpen}>
         <DialogContent className="sm:max-w-[500px] rounded-[2rem] p-0 overflow-hidden flex flex-col max-h-[90vh]">
           <DialogHeader className="p-8 pb-4">
-            <DialogTitle className="text-2xl font-bold font-display">Add New Member</DialogTitle>
+            <DialogTitle className="text-2xl font-bold font-display tracking-tight">Add New Member</DialogTitle>
             <DialogDescription className="font-medium text-slate-500">
               Enter the details for the new gym member.
             </DialogDescription>
@@ -1153,7 +1262,7 @@ export default function App() {
             </div>
           </div>
           <DialogFooter className="p-8 pt-4">
-            <Button onClick={handleAddMember} className="w-full bg-indigo-600 hover:bg-indigo-700 rounded-xl h-12 font-bold">
+            <Button onClick={handleAddMember} className="w-full bg-slate-900 hover:bg-slate-800 rounded-xl h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]">
               Add Member
             </Button>
           </DialogFooter>
@@ -1163,7 +1272,7 @@ export default function App() {
       <Dialog open={isEditMemberModalOpen} onOpenChange={setIsEditMemberModalOpen}>
         <DialogContent className="sm:max-w-[500px] rounded-[2rem] p-0 overflow-hidden flex flex-col max-h-[90vh]">
           <DialogHeader className="p-8 pb-4">
-            <DialogTitle className="text-2xl font-bold font-display">Manage Member</DialogTitle>
+            <DialogTitle className="text-2xl font-bold font-display tracking-tight">Manage Member</DialogTitle>
             <DialogDescription className="font-medium text-slate-500">
               Update member details or status.
             </DialogDescription>
@@ -1235,13 +1344,13 @@ export default function App() {
             )}
           </div>
           <DialogFooter className="p-8 pt-4 flex-col gap-3 sm:flex-col">
-            <Button onClick={handleUpdateMember} className="w-full bg-indigo-600 hover:bg-indigo-700 rounded-xl h-12 font-bold">
+            <Button onClick={handleUpdateMember} className="w-full bg-slate-900 hover:bg-slate-800 rounded-xl h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]">
               Update Member
             </Button>
             <Button 
               variant="outline" 
-              onClick={() => editingMember && handleDeleteMember(editingMember.id)} 
-              className="w-full border-red-100 text-red-600 hover:bg-red-50 hover:border-red-200 rounded-xl h-12 font-bold"
+              onClick={() => editingMember && handleDeleteMember(editingMember.id, editingMember.name)} 
+              className="w-full border-red-100 text-red-600 hover:bg-red-50 hover:border-red-200 rounded-xl h-12 font-bold transition-all"
             >
               <Trash2 className="w-4 h-4 mr-2" />
               Delete Member
@@ -1253,7 +1362,7 @@ export default function App() {
       <Dialog open={isClassModalOpen} onOpenChange={setIsClassModalOpen}>
         <DialogContent className="sm:max-w-[500px] rounded-[2rem] p-0 overflow-hidden flex flex-col max-h-[90vh]">
           <DialogHeader className="p-8 pb-4">
-            <DialogTitle className="text-2xl font-bold font-display">Add New Class</DialogTitle>
+            <DialogTitle className="text-2xl font-bold font-display tracking-tight">Add New Class</DialogTitle>
             <DialogDescription className="font-medium text-slate-500">
               Schedule a new fitness class.
             </DialogDescription>
@@ -1335,7 +1444,7 @@ export default function App() {
             </div>
           </div>
           <DialogFooter className="p-8 pt-4">
-            <Button onClick={handleAddClass} className="w-full bg-indigo-600 hover:bg-indigo-700 rounded-xl h-12 font-bold">
+            <Button onClick={handleAddClass} className="w-full bg-slate-900 hover:bg-slate-800 rounded-xl h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]">
               Add Class
             </Button>
           </DialogFooter>
@@ -1345,7 +1454,7 @@ export default function App() {
       <Dialog open={isInventoryModalOpen} onOpenChange={setIsInventoryModalOpen}>
         <DialogContent className="sm:max-w-[500px] rounded-[2rem] p-0 overflow-hidden flex flex-col max-h-[90vh]">
           <DialogHeader className="p-8 pb-4">
-            <DialogTitle className="text-2xl font-bold font-display">Add Inventory Item</DialogTitle>
+            <DialogTitle className="text-2xl font-bold font-display tracking-tight">Add Inventory Item</DialogTitle>
             <DialogDescription className="font-medium text-slate-500">
               Add a new item to your gym inventory.
             </DialogDescription>
@@ -1423,8 +1532,72 @@ export default function App() {
             </div>
           </div>
           <DialogFooter className="p-8 pt-4">
-            <Button onClick={handleAddItem} className="w-full bg-indigo-600 hover:bg-indigo-700 rounded-xl h-12 font-bold">
+            <Button onClick={handleAddItem} className="w-full bg-slate-900 hover:bg-slate-800 rounded-xl h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]">
               Add Item
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation Dialog */}
+      <Dialog open={isConfirmDialogOpen} onOpenChange={setIsConfirmDialogOpen}>
+        <DialogContent className="sm:max-w-[400px] rounded-[2.5rem] p-10 text-center">
+          <DialogHeader>
+            <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Trash2 className="w-10 h-10 text-red-500" />
+            </div>
+            <DialogTitle className="text-2xl font-bold font-display tracking-tight text-center">
+              {confirmConfig?.title || "Are you sure?"}
+            </DialogTitle>
+            <DialogDescription className="text-slate-500 font-medium text-center pt-2">
+              {confirmConfig?.description || "This action cannot be undone."}
+            </DialogDescription>
+            {confirmConfig?.showRefundInput && (
+              <div className="mt-6 p-6 bg-slate-50 rounded-[2rem] border border-slate-100 text-left space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                <div className="flex items-center space-x-3">
+                  <Checkbox 
+                    id="refund" 
+                    checked={isRefund} 
+                    onCheckedChange={(checked) => setIsRefund(!!checked)}
+                    className="data-checked:bg-slate-900 data-checked:border-slate-900"
+                  />
+                  <Label htmlFor="refund" className="text-sm font-bold text-slate-700 cursor-pointer">Returning money to member?</Label>
+                </div>
+                
+                {isRefund && (
+                  <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                    <Label htmlFor="refundAmount" className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Amount Returned (₹)</Label>
+                    <Input 
+                      id="refundAmount"
+                      type="number"
+                      value={refundAmount}
+                      onChange={(e) => setRefundAmount(e.target.value)}
+                      className="rounded-xl border-slate-200 bg-white h-12 font-bold text-lg"
+                      placeholder="Enter amount (e.g. 2000)"
+                    />
+                    <p className="text-[10px] text-slate-400 font-medium italic">Enter the actual amount returned to update financial records.</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </DialogHeader>
+          <DialogFooter className="flex flex-col sm:flex-col gap-3 mt-8">
+            <Button 
+              variant="destructive" 
+              onClick={() => {
+                confirmConfig?.onConfirm(isRefund ? (parseFloat(refundAmount) || 0) : 0);
+                setIsConfirmDialogOpen(false);
+              }}
+              className="w-full bg-red-600 hover:bg-red-700 text-white rounded-2xl h-14 font-bold text-lg shadow-xl shadow-red-100 transition-all hover:scale-[1.02] active:scale-[0.98]"
+            >
+              {confirmConfig?.actionLabel || "Confirm"}
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={() => setIsConfirmDialogOpen(false)}
+              className="w-full rounded-2xl h-14 font-bold text-slate-500 hover:bg-slate-50 transition-all"
+            >
+              Cancel
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1439,26 +1612,26 @@ function cn(...inputs: any[]) {
 
 function StatCard({ title, value, trend, icon: Icon, color }: { title: string, value: string, trend: string, icon: any, color: string }) {
   const colors: Record<string, string> = {
-    indigo: "bg-indigo-50 text-indigo-600",
-    emerald: "bg-emerald-50 text-emerald-600",
-    amber: "bg-amber-50 text-amber-600",
-    blue: "bg-blue-50 text-blue-600",
+    indigo: "bg-slate-900 text-white",
+    emerald: "bg-emerald-500 text-white",
+    amber: "bg-amber-500 text-white",
+    blue: "bg-blue-500 text-white",
   };
 
   return (
-    <Card className="border-none shadow-sm premium-shadow hover:shadow-xl hover:-translate-y-1 transition-all duration-500 rounded-[2rem] overflow-hidden group">
+    <Card className="border-none glass-card premium-shadow hover:shadow-2xl hover:-translate-y-2 transition-all duration-700 rounded-[2.5rem] overflow-hidden group">
       <CardContent className="p-8">
-        <div className="flex items-center justify-between mb-6">
-          <div className={cn("p-4 rounded-2xl transition-transform duration-500 group-hover:scale-110", colors[color])}>
+        <div className="flex items-center justify-between mb-8">
+          <div className={cn("p-4 rounded-2xl transition-all duration-700 group-hover:scale-110 group-hover:rotate-3 shadow-lg", colors[color])}>
             <Icon className="w-6 h-6" />
           </div>
-          <Badge variant="secondary" className="bg-slate-50 text-slate-500 font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-none">
+          <Badge variant="secondary" className="bg-slate-100/50 text-slate-500 font-bold text-[10px] uppercase tracking-widest px-4 py-1.5 rounded-full border-none">
             {trend}
           </Badge>
         </div>
         <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">{title}</p>
-          <h3 className="text-3xl font-bold text-slate-900 font-display">{value}</h3>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 mb-2">{title}</p>
+          <h3 className="text-4xl font-bold text-slate-900 font-display tracking-tight">{value}</h3>
         </div>
       </CardContent>
     </Card>
