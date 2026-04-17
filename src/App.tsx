@@ -73,7 +73,7 @@ import {
   Pie,
   Cell
 } from 'recharts';
-import { formatCurrency, formatDate } from './lib/utils';
+import { formatCurrency, formatDate, cn } from './lib/utils';
 import { MOCK_MEMBERS, MOCK_CLASSES, MOCK_INVENTORY, MOCK_TRANSACTIONS } from './constants';
 import { Member, GymClass, InventoryItem, Transaction } from './types';
 import * as XLSX from 'xlsx';
@@ -88,7 +88,8 @@ import {
   deleteDoc,
   doc, 
   query, 
-  orderBy
+  orderBy,
+  getDocFromServer
 } from 'firebase/firestore';
 
 enum OperationType {
@@ -110,16 +111,24 @@ interface FirestoreErrorInfo {
 interface SidebarContentProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  dbStatus: 'connected' | 'error' | 'connecting';
 }
 
-const SidebarContent = ({ activeTab, setActiveTab }: SidebarContentProps) => (
+const SidebarContent = ({ activeTab, setActiveTab, dbStatus }: SidebarContentProps) => (
   <>
     <div className="p-8 border-b border-slate-100/50">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 bg-slate-900 rounded-xl flex items-center justify-center shadow-lg shadow-slate-200">
-          <BarChart3 className="text-white w-6 h-6" />
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-slate-900 rounded-xl flex items-center justify-center shadow-lg shadow-slate-200">
+            <BarChart3 className="text-white w-6 h-6" />
+          </div>
+          <span className="font-display font-bold text-2xl tracking-tight text-slate-900">EverStrong</span>
         </div>
-        <span className="font-display font-bold text-2xl tracking-tight text-slate-900">EverStrong</span>
+        <div className={cn(
+          "w-2 h-2 rounded-full",
+          dbStatus === 'connected' ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : 
+          dbStatus === 'error' ? "bg-rose-500 animate-pulse" : "bg-amber-500"
+        )} />
       </div>
     </div>
     
@@ -169,6 +178,7 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [dbStatus, setDbStatus] = useState<'connected' | 'error' | 'connecting'>('connecting');
 
   // Modal States
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
@@ -227,6 +237,7 @@ export default function App() {
       authInfo: {
         userId: auth.currentUser?.uid,
         email: auth.currentUser?.email,
+        emailVerified: auth.currentUser?.emailVerified,
       },
       operationType,
       path
@@ -242,6 +253,28 @@ export default function App() {
       setLoading(false);
     });
     return () => unsubscribe();
+  }, []);
+
+  // Connection Test
+  useEffect(() => {
+    async function testConnection() {
+      try {
+        await getDocFromServer(doc(db, 'system', 'connection'));
+        setDbStatus('connected');
+      } catch (error) {
+        if (error instanceof Error && (error.message.includes('the client is offline') || error.message.includes('permission-denied'))) {
+          // Permission denied is actually a good sign for connection if the doc doesn't exist/is protected
+          if (error.message.includes('permission-denied')) {
+            setDbStatus('connected');
+          } else {
+            console.error("Firebase connection failed:", error.message);
+            setDbStatus('error');
+            toast.error("Database connection failure. Check console for details.");
+          }
+        }
+      }
+    }
+    testConnection();
   }, []);
 
   // Firestore Listeners
@@ -655,7 +688,7 @@ export default function App() {
       
       {/* Sidebar */}
       <aside className="w-72 bg-white border-r border-slate-100/50 flex flex-col hidden lg:flex">
-        <SidebarContent activeTab={activeTab} setActiveTab={setActiveTab} />
+        <SidebarContent activeTab={activeTab} setActiveTab={setActiveTab} dbStatus={dbStatus} />
       </aside>
 
       {/* Main Content */}
@@ -672,7 +705,7 @@ export default function App() {
                 )}
               />
               <SheetContent side="left" className="p-0 w-72">
-                <SidebarContent activeTab={activeTab} setActiveTab={setActiveTab} />
+                <SidebarContent activeTab={activeTab} setActiveTab={setActiveTab} dbStatus={dbStatus} />
               </SheetContent>
             </Sheet>
             <div className="relative w-full max-w-md hidden sm:block">
@@ -1681,10 +1714,6 @@ export default function App() {
       </Dialog>
     </div>
   );
-}
-
-function cn(...inputs: any[]) {
-  return inputs.filter(Boolean).join(' ');
 }
 
 function StatCard({ title, value, trend, icon: Icon, color }: { title: string, value: string, trend: string, icon: any, color: string }) {

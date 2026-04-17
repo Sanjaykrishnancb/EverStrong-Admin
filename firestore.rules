@@ -2,62 +2,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // ===============================================================
-    // Assumed Data Model
+    // Global Rules (Debugging Mode)
     // ===============================================================
-    // Collection: members
-    // Fields: name (string), email (string), phone (string), membershipType (string), status (string), joinDate (string), expiryDate (string), lastVisit (string)
     
-    // Collection: classes
-    // Fields: name (string), instructor (string), startTime (string), endTime (string), dayOfWeek (string), capacity (number), enrolled (number), category (string)
-    
-    // Collection: inventory
-    // Fields: name (string), category (string), stock (number), minStock (number), price (number), cost (number)
-    
-    // Collection: transactions
-    // Fields: amount (number), type (string), category (string), date (string), description (string)
-
-    // ===============================================================
-    // Helper Functions
-    // ===============================================================
-    function isAuthenticated() {
-      return request.auth != null;
+    match /members/{docId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && (request.auth.token.email == "sanjaykrishnan1994@gmail.com" || request.auth.uid == "deQWJ1XhT1ayn18ZuQYnUtEwNQl2");
     }
 
-    function isAdmin() {
-      return isAuthenticated() && 
-        (request.auth.token.email == "sanjaykrishnan1994@gmail.com" && request.auth.token.email_verified == true);
+    match /classes/{docId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && (request.auth.token.email == "sanjaykrishnan1994@gmail.com" || request.auth.uid == "deQWJ1XhT1ayn18ZuQYnUtEwNQl2");
     }
 
-    function isValidString(val, min, max) {
-      return val is string && val.size() >= min && val.size() <= max;
+    match /inventory/{docId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && (request.auth.token.email == "sanjaykrishnan1994@gmail.com" || request.auth.uid == "deQWJ1XhT1ayn18ZuQYnUtEwNQl2");
     }
 
-    function isValidNumber(val, min) {
-      return val is number && val >= min;
-    }
-
-    // ===============================================================
-    // Rules
-    // ===============================================================
-
-    match /members/{memberId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
-    }
-
-    match /classes/{classId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
-    }
-
-    match /inventory/{itemId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
-    }
-
-    match /transactions/{transactionId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
+    match /transactions/{docId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && (request.auth.token.email == "sanjaykrishnan1994@gmail.com" || request.auth.uid == "deQWJ1XhT1ayn18ZuQYnUtEwNQl2");
     }
   }
 }

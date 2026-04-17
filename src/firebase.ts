@@ -9,7 +9,9 @@ const config = {
 };
 
 const app = initializeApp(config);
-export const db = getFirestore(app, config.firestoreDatabaseId);
+export const db = config.firestoreDatabaseId && config.firestoreDatabaseId !== '(default)' 
+  ? getFirestore(app, config.firestoreDatabaseId) 
+  : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
