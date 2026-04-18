@@ -384,16 +384,12 @@ export default function App() {
           amount = 1500;
           monthsToAdd = 1;
           break;
-        case '3 Months':
+        case '3 Monthly':
           amount = 4000;
           monthsToAdd = 3;
           break;
-        case '6 Months':
-          amount = 8000;
-          monthsToAdd = 6;
-          break;
         case 'Yearly':
-          amount = 16500;
+          amount = 15000;
           monthsToAdd = 12;
           break;
         default:
@@ -843,9 +839,9 @@ export default function App() {
                   <CardContent className="h-[400px] p-8 flex items-center justify-center">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={[
-                        { name: 'Basic', count: members.filter(m => m.membershipType === 'Basic').length },
-                        { name: 'Premium', count: members.filter(m => m.membershipType === 'Premium').length },
-                        { name: 'VIP', count: members.filter(m => m.membershipType === 'VIP').length },
+                        { name: 'Monthly', count: members.filter(m => m.membershipType === 'Monthly').length },
+                        { name: '3 Monthly', count: members.filter(m => m.membershipType === '3 Monthly').length },
+                        { name: 'Yearly', count: members.filter(m => m.membershipType === 'Yearly').length },
                       ]}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                         <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
@@ -1333,9 +1329,8 @@ export default function App() {
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-slate-200">
                   <SelectItem value="Monthly">Monthly (₹1,500)</SelectItem>
-                  <SelectItem value="3 Months">3 Months (₹4,000)</SelectItem>
-                  <SelectItem value="6 Months">6 Months (₹8,000)</SelectItem>
-                  <SelectItem value="Yearly">Yearly (₹16,500)</SelectItem>
+                  <SelectItem value="3 Monthly">3 Monthly (₹4,000)</SelectItem>
+                  <SelectItem value="Yearly">Yearly (₹15,000)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1398,8 +1393,7 @@ export default function App() {
                     </SelectTrigger>
                     <SelectContent className="rounded-xl border-slate-200">
                       <SelectItem value="Monthly">Monthly</SelectItem>
-                      <SelectItem value="3 Months">3 Months</SelectItem>
-                      <SelectItem value="6 Months">6 Months</SelectItem>
+                      <SelectItem value="3 Monthly">3 Monthly</SelectItem>
                       <SelectItem value="Yearly">Yearly</SelectItem>
                     </SelectContent>
                   </Select>

@@ -5,7 +5,7 @@ export interface Member {
   name: string;
   email: string;
   phone: string;
-  membershipType: 'Basic' | 'Premium' | 'VIP';
+  membershipType: 'Monthly' | '3 Monthly' | 'Yearly';
   status: MembershipStatus;
   joinDate: string;
   expiryDate: string;
