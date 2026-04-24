@@ -1,10 +1,10 @@
 import { Member, GymClass, InventoryItem, Transaction } from './types';
 
 export const MOCK_MEMBERS: Member[] = [
-  { id: '1', name: 'Alex Johnson', email: 'alex@example.com', phone: '555-0101', membershipType: '3 Monthly', status: 'active', joinDate: '2023-10-15', expiryDate: '2024-10-15', lastVisit: '2024-03-20' },
-  { id: '2', name: 'Sarah Miller', email: 'sarah@example.com', phone: '555-0102', membershipType: 'Monthly', status: 'active', joinDate: '2024-01-10', expiryDate: '2024-07-10', lastVisit: '2024-03-21' },
-  { id: '3', name: 'Michael Chen', email: 'michael@example.com', phone: '555-0103', membershipType: 'Yearly', status: 'inactive', joinDate: '2023-05-20', expiryDate: '2024-05-20', lastVisit: '2024-02-15' },
-  { id: '4', name: 'Emma Wilson', email: 'emma@example.com', phone: '555-0104', membershipType: '3 Monthly', status: 'active', joinDate: '2024-02-01', expiryDate: '2025-02-01', lastVisit: '2024-03-22' },
+  { id: '1', name: 'Alex Johnson', email: 'alex@example.com', phone: '555-0101', membershipType: 'Gym - Quarterly', status: 'active', joinDate: '2023-10-15', expiryDate: '2024-10-15', lastVisit: '2024-03-20' },
+  { id: '2', name: 'Sarah Miller', email: 'sarah@example.com', phone: '555-0102', membershipType: 'Group Class - Monthly', status: 'active', joinDate: '2024-01-10', expiryDate: '2024-07-10', lastVisit: '2024-03-21' },
+  { id: '3', name: 'Michael Chen', email: 'michael@example.com', phone: '555-0103', membershipType: 'Gym - Annual', status: 'inactive', joinDate: '2023-05-20', expiryDate: '2024-05-20', lastVisit: '2024-02-15' },
+  { id: '4', name: 'Emma Wilson', email: 'emma@example.com', phone: '555-0104', membershipType: 'Couples - Quarterly', status: 'active', joinDate: '2024-02-01', expiryDate: '2025-02-01', lastVisit: '2024-03-22' },
 ];
 
 export const MOCK_CLASSES: GymClass[] = [
@@ -21,7 +21,7 @@ export const MOCK_INVENTORY: InventoryItem[] = [
 
 export const MOCK_TRANSACTIONS: Transaction[] = [
   { id: '1', amount: 1200.00, type: 'Revenue', category: 'Membership', date: '2024-03-01', description: 'Monthly Memberships' },
-  { id: '2', amount: 450.00, type: 'Expense', category: 'Utilities', date: '2024-03-05', description: 'Electricity Bill' },
+  { id: '2', amount: 450.00, type: 'Expense', category: 'EB', date: '2024-03-05', description: 'Electricity Bill' },
   { id: '3', amount: 800.00, type: 'Revenue', category: 'Personal Training', date: '2024-03-10', description: 'PT Sessions' },
   { id: '4', amount: 2000.00, type: 'Expense', category: 'Rent', date: '2024-03-01', description: 'Monthly Rent' },
 ];

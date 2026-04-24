@@ -51,7 +51,10 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -138,6 +141,7 @@ const SidebarContent = ({ activeTab, setActiveTab, dbStatus }: SidebarContentPro
         { id: 'members', icon: Users, label: 'Members' },
         { id: 'schedule', icon: Calendar, label: 'Schedule' },
         { id: 'inventory', icon: Package, label: 'Inventory' },
+        { id: 'expenses', icon: DollarSign, label: 'Expenses' },
         { id: 'finance', icon: CreditCard, label: 'Finance' },
         { id: 'settings', icon: Settings, label: 'Settings' },
       ].map((item) => (
@@ -187,6 +191,13 @@ export default function App() {
   const [isInventoryModalOpen, setIsInventoryModalOpen] = useState(false);
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
   const [isEditTransactionModalOpen, setIsEditTransactionModalOpen] = useState(false);
+  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [newExpense, setNewExpense] = useState({
+    description: '',
+    amount: '',
+    category: 'Maintenance' as Transaction['category'],
+    date: new Date().toISOString().split('T')[0]
+  });
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [editTransactionAmount, setEditTransactionAmount] = useState<string>("");
   const [refundAmount, setRefundAmount] = useState<string>("");
@@ -205,7 +216,7 @@ export default function App() {
     name: '',
     email: '',
     phone: '',
-    membershipType: 'Monthly' as any,
+    membershipType: 'Gym - Quarterly' as any,
     status: 'active'
   });
 
@@ -380,20 +391,36 @@ export default function App() {
       let monthsToAdd = 1;
 
       switch (newMember.membershipType as string) {
-        case 'Monthly':
-          amount = 1500;
-          monthsToAdd = 1;
-          break;
-        case '3 Monthly':
+        case 'Gym - Quarterly':
           amount = 4000;
           monthsToAdd = 3;
           break;
-        case 'Yearly':
-          amount = 15000;
+        case 'Gym - Half Yearly':
+          amount = 7500;
+          monthsToAdd = 6;
+          break;
+        case 'Gym - Annual':
+          amount = 14000;
           monthsToAdd = 12;
           break;
+        case 'Couples - Quarterly':
+          amount = 7000;
+          monthsToAdd = 3;
+          break;
+        case 'Couples - Half Yearly':
+          amount = 13000;
+          monthsToAdd = 6;
+          break;
+        case 'Couples - Annual':
+          amount = 25000;
+          monthsToAdd = 12;
+          break;
+        case 'Group Class - Monthly':
+          amount = 2000;
+          monthsToAdd = 1;
+          break;
         default:
-          amount = 1500;
+          amount = 0;
           monthsToAdd = 1;
       }
 
@@ -419,7 +446,7 @@ export default function App() {
 
       toast.success("Member added and transaction recorded");
       setIsMemberModalOpen(false);
-      setNewMember({ name: '', email: '', phone: '', membershipType: 'Monthly' as any, status: 'active' });
+      setNewMember({ name: '', email: '', phone: '', membershipType: 'Gym - Quarterly' as any, status: 'active' });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'members');
     }
@@ -447,6 +474,40 @@ export default function App() {
       setEditingMember(null);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, 'members');
+    }
+  };
+
+  const handleAddExpense = async () => {
+    if (!newExpense.description || !newExpense.amount) {
+      toast.error("Please fill in all required fields");
+      return;
+    }
+
+    try {
+      const amount = parseFloat(newExpense.amount);
+      if (isNaN(amount)) {
+        toast.error("Please enter a valid amount");
+        return;
+      }
+
+      await addDoc(collection(db, 'transactions'), {
+        amount,
+        type: 'Expense',
+        category: newExpense.category,
+        date: newExpense.date,
+        description: newExpense.description
+      });
+
+      toast.success("Expense recorded successfully");
+      setIsExpenseModalOpen(false);
+      setNewExpense({
+        description: '',
+        amount: '',
+        category: 'Maintenance',
+        date: new Date().toISOString().split('T')[0]
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'transactions');
     }
   };
 
@@ -839,9 +900,9 @@ export default function App() {
                   <CardContent className="h-[400px] p-8 flex items-center justify-center">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={[
-                        { name: 'Monthly', count: members.filter(m => m.membershipType === 'Monthly').length },
-                        { name: '3 Monthly', count: members.filter(m => m.membershipType === '3 Monthly').length },
-                        { name: 'Yearly', count: members.filter(m => m.membershipType === 'Yearly').length },
+                        { name: 'Gym', count: members.filter(m => m.membershipType.startsWith('Gym')).length },
+                        { name: 'Couples', count: members.filter(m => m.membershipType.startsWith('Couples')).length },
+                        { name: 'Group', count: members.filter(m => m.membershipType.startsWith('Group')).length },
                       ]}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                         <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
@@ -1170,6 +1231,64 @@ export default function App() {
             </div>
           )}
 
+          {activeTab === 'expenses' && (
+            <div className="space-y-12 animate-in fade-in slide-up duration-1000">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-8">
+                <div>
+                  <h1 className="text-4xl sm:text-5xl font-bold text-slate-900 mb-3 tracking-tight">Expense Tracking</h1>
+                  <p className="text-slate-500 font-medium text-lg serif italic">Monitor and record gym operational expenses.</p>
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  <Button 
+                    onClick={() => setIsExpenseModalOpen(true)}
+                    className="bg-slate-900 hover:bg-slate-800 rounded-2xl shadow-2xl shadow-slate-200 px-8 h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]"
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Record Expense
+                  </Button>
+                </div>
+              </div>
+              
+              <Card className="border-none glass-card premium-shadow rounded-[2.5rem] overflow-hidden">
+                <CardHeader className="p-8 pb-0">
+                  <CardTitle className="text-xl font-bold tracking-tight">Recent Expenses</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0 mt-6">
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-slate-50/30 border-slate-100 hover:bg-slate-50/30">
+                          <TableHead className="px-10 py-6 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Date</TableHead>
+                          <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Description</TableHead>
+                          <TableHead className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Category</TableHead>
+                          <TableHead className="text-right px-10 font-bold text-slate-400 uppercase tracking-widest text-[10px]">Amount</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {transactions
+                          .filter(tx => tx.type === 'Expense')
+                          .map((tx) => (
+                            <TableRow key={tx.id} className="border-slate-50 hover:bg-slate-50/50 transition-all duration-300">
+                              <TableCell className="px-10 py-6 text-sm font-bold text-slate-600">{formatDate(tx.date)}</TableCell>
+                              <TableCell className="font-bold text-slate-900">{tx.description}</TableCell>
+                              <TableCell>
+                                <Badge variant="outline" className="font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border-slate-200 text-slate-500">
+                                  {tx.category}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-right px-10 font-bold text-lg text-rose-600">
+                                -{formatCurrency(tx.amount)}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
           {activeTab === 'finance' && (
             <div className="space-y-12 animate-in fade-in slide-up duration-1000">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-8">
@@ -1278,6 +1397,77 @@ export default function App() {
       </main>
 
       {/* Modals */}
+      <Dialog open={isExpenseModalOpen} onOpenChange={setIsExpenseModalOpen}>
+        <DialogContent className="sm:max-w-[500px] rounded-[2rem] p-0 overflow-hidden flex flex-col max-h-[90vh]">
+          <DialogHeader className="p-8 pb-4">
+            <DialogTitle className="text-2xl font-bold font-display tracking-tight">Record Expense</DialogTitle>
+            <DialogDescription className="font-medium text-slate-500">
+              Enter the details for the new gym expense.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto px-8 py-4 space-y-6">
+            <div className="grid gap-2">
+              <Label htmlFor="expense-desc" className="font-bold text-xs uppercase tracking-widest text-slate-400">Description</Label>
+              <Input
+                id="expense-desc"
+                value={newExpense.description}
+                onChange={(e) => setNewExpense({ ...newExpense, description: e.target.value })}
+                className="rounded-xl border-slate-200"
+                placeholder="e.g. WiFi Bill April"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="expense-amount" className="font-bold text-xs uppercase tracking-widest text-slate-400">Amount (₹)</Label>
+              <Input
+                id="expense-amount"
+                type="number"
+                value={newExpense.amount}
+                onChange={(e) => setNewExpense({ ...newExpense, amount: e.target.value })}
+                className="rounded-xl border-slate-200"
+                placeholder="0.00"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="expense-category" className="font-bold text-xs uppercase tracking-widest text-slate-400">Category</Label>
+              <Select 
+                value={newExpense.category} 
+                onValueChange={(value: any) => setNewExpense({ ...newExpense, category: value })}
+              >
+                <SelectTrigger id="expense-category" className="rounded-xl border-slate-200">
+                  <SelectValue placeholder="Select a category" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-slate-200">
+                  <SelectItem value="Maintenance">Maintenance</SelectItem>
+                  <SelectItem value="EB">EB (Electricity Bill)</SelectItem>
+                  <SelectItem value="Rent">Rent</SelectItem>
+                  <SelectItem value="Trainer Salary">Trainer Salary</SelectItem>
+                  <SelectItem value="New Equipment">New Equipment</SelectItem>
+                  <SelectItem value="Toiletries">Toiletries</SelectItem>
+                  <SelectItem value="Perfume">Perfume</SelectItem>
+                  <SelectItem value="WiFi">WiFi</SelectItem>
+                  <SelectItem value="Others">Others</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="expense-date" className="font-bold text-xs uppercase tracking-widest text-slate-400">Date</Label>
+              <Input
+                id="expense-date"
+                type="date"
+                value={newExpense.date}
+                onChange={(e) => setNewExpense({ ...newExpense, date: e.target.value })}
+                className="rounded-xl border-slate-200"
+              />
+            </div>
+          </div>
+          <DialogFooter className="p-8 pt-4">
+            <Button onClick={handleAddExpense} className="w-full bg-slate-900 hover:bg-slate-800 rounded-xl h-12 font-bold transition-all hover:scale-[1.02] active:scale-[0.98]">
+              Record Expense
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={isMemberModalOpen} onOpenChange={setIsMemberModalOpen}>
         <DialogContent className="sm:max-w-[500px] rounded-[2rem] p-0 overflow-hidden flex flex-col max-h-[90vh]">
           <DialogHeader className="p-8 pb-4">
@@ -1328,9 +1518,24 @@ export default function App() {
                   <SelectValue placeholder="Select a plan" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl border-slate-200">
-                  <SelectItem value="Monthly">Monthly (₹1,500)</SelectItem>
-                  <SelectItem value="3 Monthly">3 Monthly (₹4,000)</SelectItem>
-                  <SelectItem value="Yearly">Yearly (₹15,000)</SelectItem>
+                  <SelectGroup>
+                    <SelectLabel>Gym Packages</SelectLabel>
+                    <SelectItem value="Gym - Quarterly">3 Months (Quarterly) - ₹4,000</SelectItem>
+                    <SelectItem value="Gym - Half Yearly">6 Months (HY) - ₹7,500</SelectItem>
+                    <SelectItem value="Gym - Annual">Annual - ₹14,000</SelectItem>
+                  </SelectGroup>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    <SelectLabel>Couples Packages</SelectLabel>
+                    <SelectItem value="Couples - Quarterly">3 Months - ₹7,000</SelectItem>
+                    <SelectItem value="Couples - Half Yearly">6 Months - ₹13,000</SelectItem>
+                    <SelectItem value="Couples - Annual">Annual - ₹25,000</SelectItem>
+                  </SelectGroup>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    <SelectLabel>Group Class</SelectLabel>
+                    <SelectItem value="Group Class - Monthly">Monthly - ₹2,000</SelectItem>
+                  </SelectGroup>
                 </SelectContent>
               </Select>
             </div>
@@ -1392,9 +1597,24 @@ export default function App() {
                       <SelectValue placeholder="Select a plan" />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl border-slate-200">
-                      <SelectItem value="Monthly">Monthly</SelectItem>
-                      <SelectItem value="3 Monthly">3 Monthly</SelectItem>
-                      <SelectItem value="Yearly">Yearly</SelectItem>
+                      <SelectGroup>
+                        <SelectLabel>Gym Packages</SelectLabel>
+                        <SelectItem value="Gym - Quarterly">3 Months (Quarterly)</SelectItem>
+                        <SelectItem value="Gym - Half Yearly">6 Months (HY)</SelectItem>
+                        <SelectItem value="Gym - Annual">Annual</SelectItem>
+                      </SelectGroup>
+                      <SelectSeparator />
+                      <SelectGroup>
+                        <SelectLabel>Couples Packages</SelectLabel>
+                        <SelectItem value="Couples - Quarterly">3 Months</SelectItem>
+                        <SelectItem value="Couples - Half Yearly">6 Months</SelectItem>
+                        <SelectItem value="Couples - Annual">Annual</SelectItem>
+                      </SelectGroup>
+                      <SelectSeparator />
+                      <SelectGroup>
+                        <SelectLabel>Group Class</SelectLabel>
+                        <SelectItem value="Group Class - Monthly">Monthly</SelectItem>
+                      </SelectGroup>
                     </SelectContent>
                   </Select>
                 </div>
